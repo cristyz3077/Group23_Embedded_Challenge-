@@ -1,25 +1,27 @@
-
 #include <Arduino.h>
 #include <bluefruit.h>
 #include "ble_alert.h"
 
 static BLEUart bleuart;
 
-// Connection callbacks
 static void connect_callback(uint16_t conn_handle)
 {
     Serial.println("BLE connected!");
 }
 
-static void disconnect_callback(uint16_t conn_handle, uint8_t reason)
+static void disconnect_callback(uint16_t conn_handle,
+                                uint8_t reason)
 {
     Serial.println("BLE disconnected!");
 }
 
-// Initialize Bluetooth
 void setupBLE()
 {
     Bluefruit.begin();
+
+    // Reserve the onboard LED for our motion warning
+    Bluefruit.autoConnLed(false);
+
     Bluefruit.setTxPower(4);
     Bluefruit.setName("SynapSense");
 
@@ -28,7 +30,6 @@ void setupBLE()
     Bluefruit.Periph.setConnectCallback(connect_callback);
     Bluefruit.Periph.setDisconnectCallback(disconnect_callback);
 
-    // Configure advertising
     Bluefruit.Advertising.addFlags(
         BLE_GAP_ADV_FLAGS_LE_ONLY_GENERAL_DISC_MODE
     );
@@ -45,13 +46,11 @@ void setupBLE()
     Serial.println("BLE advertising started");
 }
 
-// Check connection status
 bool isBLEConnected()
 {
     return Bluefruit.connected();
 }
 
-// Send motion detection alert
 bool sendAlert()
 {
     if (Bluefruit.connected() && bleuart.notifyEnabled())
@@ -67,6 +66,5 @@ bool sendAlert()
         }
     }
 
-    Serial.println("BLE alert not sent");
     return false;
 }
