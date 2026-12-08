@@ -3,7 +3,9 @@
 #include <LSM6DS3.h>
 #include <math.h>
 
-#define WINDOW_SIZE 200
+#define WINDOW_SIZE 256
+#define SAMPLE_INTERVAL 10000 // 10ms
+unsigned long LastSampleTime = 0;
 float MagBuffer[WINDOW_SIZE];
 int SampleIndex = 0;
 
@@ -29,6 +31,13 @@ float PeakToPeak() {
   return Max - Min;
 }
 
+void ShiftWindow() {
+  for (int i = 0; i < WINDOW_SIZE / 2; i++) {
+    MagBuffer[i] = MagBuffer[i + WINDOW_SIZE / 2];
+  }
+  SampleIndex = WINDOW_SIZE / 2;
+}
+
 void setup() {
   Serial.begin(115200);
   while (!Serial) {}
@@ -39,8 +48,14 @@ void setup() {
   }
   Serial.println("IMU initialized");
 }
-
 void loop() {
+  unsigned long CurrentTime = micros();
+  if (CurrentTime - LastSampleTime < SAMPLE_INTERVAL) {
+    return;
+  }
+LastSampleTime = CurrentTime;
+
+  
   float ax = imu.readFloatAccelX();
   float ay = imu.readFloatAccelY();
   float az = imu.readFloatAccelZ();
@@ -57,13 +72,10 @@ void loop() {
 
   if (SampleIndex == WINDOW_SIZE){
     float Amplitude = PeakToPeak();
-    Serial.printf("Amplitude (g): %.2f\n", Amplitude);
     Serial.printf("Accel (g): %.2f, %.2f, %.2f | ", ax, ay, az);
     Serial.printf("Gyro (dps): %.2f, %.2f, %.2f | ", gx, gy, gz);
     Serial.printf("Temp (C): %.2f\n", tempC);
     Serial.printf("Amplitude (g): %.2f\n\n", Amplitude);
-    SampleIndex = 0;
+    ShiftWindow();
   }
-
-  delay(10);
 }
