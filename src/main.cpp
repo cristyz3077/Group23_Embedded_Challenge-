@@ -4,13 +4,14 @@
 #include <LSM6DS3.h>
 #include <math.h>
 #include <arduinoFFT.h>
+#include <nrf.h>
 
 #define WINDOW_SIZE 256
 #define SAMPLE_INTERVAL 10000 // 10ms
 
+volatile uint32_t SampleTicks = 0;
+uint32_t LastTick = 0;
 const float SAMPLING_FREQ = 100.0f;
-
-unsigned long LastSampleTime = 0;
 
 float MagBuffer[WINDOW_SIZE];
 float XBuffer[WINDOW_SIZE];
@@ -71,6 +72,31 @@ void ShiftWindow() {
   SampleIndex = WINDOW_SIZE / 2;
 }
 
+void SetupTimer() {
+  NRF_TIMER3->TASKS_STOP = 1;
+  NRF_TIMER3->MODE = 0b00000000;
+  NRF_TIMER3->BITMODE = 0b00000011;
+  NRF_TIMER3->PRESCALER = 0b00000100;
+  NRF_TIMER3->CC[0] = 10000;
+  NRF_TIMER3->SHORTS = 0b00000001;
+  NRF_TIMER3->EVENTS_COMPARE[0] = 0;
+  NRF_TIMER3->INTENSET = 0b00000000000000010000000000000000;
+
+  NVIC_SetPriority(TIMER3_IRQn, 6);
+  NVIC_ClearPendingIRQ(TIMER3_IRQn);
+  NVIC_EnableIRQ(TIMER3_IRQn);
+
+  NRF_TIMER3->TASKS_CLEAR = 1;
+  NRF_TIMER3->TASKS_START = 1;
+}
+
+extern "C" void TIMER3_IRQHandler() {
+  if (NRF_TIMER3->EVENTS_COMPARE[0]) {
+    NRF_TIMER3->EVENTS_COMPARE[0] = 0;
+    SampleTicks++;
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   while (!Serial) {}
@@ -80,15 +106,21 @@ void setup() {
     while (1) {}
   }
   Serial.println("IMU initialized");
+  SetupTimer();
 }
 
 void loop() {
-  unsigned long CurrentTime = micros();
+  uint32_t CurrentTick = SampleTicks;
 
-  if (CurrentTime - LastSampleTime < SAMPLE_INTERVAL) {
+  if (CurrentTick == LastTick) {
     return;
   }
-  LastSampleTime = CurrentTime;
+
+  if (CurrentTick - LastTick > 1) {
+    SampleIndex = 0;
+  }
+
+  LastTick = CurrentTick;
 
   float ax = imu.readFloatAccelX();
   float ay = imu.readFloatAccelY();
