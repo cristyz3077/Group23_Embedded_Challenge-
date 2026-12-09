@@ -8,6 +8,7 @@
 
 #define WINDOW_SIZE 256
 #define SAMPLE_INTERVAL 10000 // 10ms
+#define MIN_POWER_RATIO 0.50f
 
 volatile uint32_t SampleTicks = 0;
 uint32_t LastTick = 0;
@@ -64,6 +65,28 @@ void CalculateFFT(float &PeakFreq, float &PeakMag) {
   FFT.majorPeakParabola(&PeakFreq, &PeakMag);
 }
 
+float PowerRatio() {
+  float TotalPower = 0.0f;
+  float BandPower = 0.0f;
+
+  for (int i = 1; i < WINDOW_SIZE / 2; i++) {
+    float Frequency = i * SAMPLING_FREQ / WINDOW_SIZE;
+    float Power = vReal[i] * vReal[i];
+
+    TotalPower += Power;
+
+    if (Frequency >= 4.0f && Frequency <= 8.0f) {
+      BandPower += Power;
+    }
+  }
+
+  if (TotalPower == 0.0f) {
+    return 0.0f;
+  }
+
+  return BandPower / TotalPower;
+}
+
 void ShiftWindow() {
   for (int i = 0; i < WINDOW_SIZE / 2; i++) {
     MagBuffer[i] = MagBuffer[i + WINDOW_SIZE / 2];
@@ -105,6 +128,7 @@ void setup() {
     Serial.println("Failed to initialize IMU");
     while (1) {}
   }
+
   Serial.println("IMU initialized");
   SetupTimer();
 }
@@ -146,13 +170,27 @@ void loop() {
 
     CalculateFFT(PeakFreq, PeakMag);
 
+    float Ratio = PowerRatio();
+
     Serial.printf("Accel (g): %.2f, %.2f, %.2f | ", ax, ay, az);
     Serial.printf("Gyro (dps): %.2f, %.2f, %.2f | ", gx, gy, gz);
     Serial.printf("Temp (C): %.2f\n", tempC);
     Serial.printf("Amplitude (g): %.2f\n", Amplitude);
     Serial.printf("Dominant Frequency (Hz): %.2f\n", PeakFreq);
-    Serial.printf("FFT Magnitude: %.4f\n\n", PeakMag);
+    Serial.printf("FFT Magnitude: %.4f\n", PeakMag);
+    Serial.printf("Power Ratio: %.2f%%\n", Ratio * 100);
 
+    if (Amplitude >= 1.88f &&
+        PeakFreq >= 4.0f &&
+        PeakFreq <= 8.0f &&
+        Ratio >= MIN_POWER_RATIO) {
+      Serial.println("Motion Candidate");
+    }
+    else {
+      Serial.println("Motion Criteria Not Met");
+    }
+
+    Serial.println();
     ShiftWindow();
   }
 }
