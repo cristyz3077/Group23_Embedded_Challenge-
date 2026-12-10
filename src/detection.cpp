@@ -22,6 +22,7 @@ const unsigned long BLINK_INTERVAL = 250;
 static unsigned long startTime = 0;
 static unsigned long lastUpdate = 0;
 static unsigned long recoveryStart = 0;
+static unsigned long eventTime = 0;
 
 static bool tracking = false;
 static bool confirmed = false;
@@ -89,6 +90,7 @@ static void resetDetection()
 
     startTime = 0;
     recoveryStart = 0;
+    eventTime = 0;
 
     stopLED();
 }
@@ -214,8 +216,11 @@ DetectionState updateDetection(float frequencyHz,
     if (now - startTime >= REQUIRED_DURATION)
     {
         confirmed = true;
+        eventTime = now;
 
         Serial.println("Seizure-like motion detected");
+         Serial.printf("Event timestamp: %.2f seconds\n",
+                        eventTime / 1000.0f);
 
         startLED();
 
