@@ -180,6 +180,8 @@ DetectionState updateDetection(float frequencyHz,
             {
                 Serial.println("Motion warning ended");
 
+                sendRecovery();
+
                 resetDetection();
                 return NORMAL;
             }
@@ -219,8 +221,8 @@ DetectionState updateDetection(float frequencyHz,
         eventTime = now;
 
         Serial.println("Seizure-like motion detected");
-         Serial.printf("Event timestamp: %.2f seconds\n",
-                        eventTime / 1000.0f);
+        Serial.printf("Event timestamp: %.2f seconds\n",
+                      eventTime / 1000.0f);
 
         startLED();
 

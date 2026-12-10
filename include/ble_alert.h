@@ -7,4 +7,6 @@ bool isBLEConnected();
 
 bool sendAlert();
 
+bool sendRecovery();
+
 #endif

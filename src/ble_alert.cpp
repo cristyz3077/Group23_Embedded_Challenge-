@@ -1,3 +1,4 @@
+
 #include <Arduino.h>
 #include <bluefruit.h>
 #include "ble_alert.h"
@@ -62,6 +63,24 @@ bool sendAlert()
         if (sent == sizeof(message) - 1)
         {
             Serial.println("Alert sent!");
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool sendRecovery()
+{
+    if (Bluefruit.connected() && bleuart.notifyEnabled())
+    {
+        const char message[] = "BACK TO NORMAL";
+
+        size_t sent = bleuart.print(message);
+
+        if (sent == sizeof(message) - 1)
+        {
+            Serial.println("Recovery message sent!");
             return true;
         }
     }
