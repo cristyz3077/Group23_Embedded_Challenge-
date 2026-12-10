@@ -1,3 +1,4 @@
+
 #include <Arduino.h>
 #include "Adafruit_TinyUSB.h"
 #include <Wire.h>
@@ -5,10 +6,11 @@
 #include <math.h>
 #include <arduinoFFT.h>
 #include <nrf.h>
+#include "detection.h"
+#include "ble_alert.h"
 
 #define WINDOW_SIZE 256
 #define SAMPLE_INTERVAL 10000 // 10ms
-#define MIN_POWER_RATIO 0.50f
 
 volatile uint32_t SampleTicks = 0;
 uint32_t LastTick = 0;
@@ -41,6 +43,7 @@ float PeakToPeak() {
       Min = MagBuffer[i];
     }
   }
+
   return Max - Min;
 }
 
@@ -62,6 +65,21 @@ void CalculateFFT(float &PeakFreq, float &PeakMag) {
   FFT.windowing(FFTWindow::Hamming, FFTDirection::Forward);
   FFT.compute(FFTDirection::Forward);
   FFT.complexToMagnitude();
+
+  float MaxMagnitude = 0.0f;
+
+  for (int i = 1; i < WINDOW_SIZE / 2; i++) {
+    if (vReal[i] > MaxMagnitude) {
+      MaxMagnitude = vReal[i];
+    }
+  }
+
+  if (MaxMagnitude == 0.0f) {
+    PeakFreq = 0.0f;
+    PeakMag = 0.0f;
+    return;
+  }
+
   FFT.majorPeakParabola(&PeakFreq, &PeakMag);
 }
 
@@ -92,6 +110,7 @@ void ShiftWindow() {
     MagBuffer[i] = MagBuffer[i + WINDOW_SIZE / 2];
     XBuffer[i] = XBuffer[i + WINDOW_SIZE / 2];
   }
+
   SampleIndex = WINDOW_SIZE / 2;
 }
 
@@ -100,7 +119,7 @@ void SetupTimer() {
   NRF_TIMER3->MODE = 0b00000000;
   NRF_TIMER3->BITMODE = 0b00000011;
   NRF_TIMER3->PRESCALER = 0b00000100;
-  NRF_TIMER3->CC[0] = 10000;
+  NRF_TIMER3->CC[0] = SAMPLE_INTERVAL;
   NRF_TIMER3->SHORTS = 0b00000001;
   NRF_TIMER3->EVENTS_COMPARE[0] = 0;
   NRF_TIMER3->INTENSET = 0b00000000000000010000000000000000;
@@ -122,7 +141,6 @@ extern "C" void TIMER3_IRQHandler() {
 
 void setup() {
   Serial.begin(115200);
-  while (!Serial) {}
 
   if (imu.begin() != 0) {
     Serial.println("Failed to initialize IMU");
@@ -130,10 +148,15 @@ void setup() {
   }
 
   Serial.println("IMU initialized");
+
+  setupDetection();
+  setupBLE();
   SetupTimer();
 }
 
 void loop() {
+  updateLED();
+
   uint32_t CurrentTick = SampleTicks;
 
   if (CurrentTick == LastTick) {
@@ -142,6 +165,7 @@ void loop() {
 
   if (CurrentTick - LastTick > 1) {
     SampleIndex = 0;
+    updateDetection(0.0f, 0.0f, 0.0f, false);
   }
 
   LastTick = CurrentTick;
@@ -165,32 +189,39 @@ void loop() {
   if (SampleIndex == WINDOW_SIZE) {
     float Amplitude = PeakToPeak();
 
-    float PeakFreq;
-    float PeakMag;
+    float PeakFreq = 0.0f;
+    float PeakMag = 0.0f;
 
     CalculateFFT(PeakFreq, PeakMag);
 
     float Ratio = PowerRatio();
 
-    Serial.printf("Accel (g): %.2f, %.2f, %.2f | ", ax, ay, az);
-    Serial.printf("Gyro (dps): %.2f, %.2f, %.2f | ", gx, gy, gz);
-    Serial.printf("Temp (C): %.2f\n", tempC);
-    Serial.printf("Amplitude (g): %.2f\n", Amplitude);
-    Serial.printf("Dominant Frequency (Hz): %.2f\n", PeakFreq);
-    Serial.printf("FFT Magnitude: %.4f\n", PeakMag);
-    Serial.printf("Power Ratio: %.2f%%\n", Ratio * 100);
+    DetectionState State = updateDetection(
+      PeakFreq, Amplitude, Ratio, true
+    );
 
-    if (Amplitude >= 1.88f &&
-        PeakFreq >= 4.0f &&
-        PeakFreq <= 8.0f &&
-        Ratio >= MIN_POWER_RATIO) {
-      Serial.println("Motion Candidate");
-    }
-    else {
-      Serial.println("Motion Criteria Not Met");
+    if (Serial) {
+      Serial.printf("Accel (g): %.2f, %.2f, %.2f | ", ax, ay, az);
+      Serial.printf("Gyro (dps): %.2f, %.2f, %.2f | ", gx, gy, gz);
+      Serial.printf("Temp (C): %.2f\n", tempC);
+      Serial.printf("Amplitude (g): %.2f\n", Amplitude);
+      Serial.printf("Dominant Frequency (Hz): %.2f\n", PeakFreq);
+      Serial.printf("FFT Magnitude: %.4f\n", PeakMag);
+      Serial.printf("Power Ratio: %.2f%%\n", Ratio * 100);
+
+      if (State == NORMAL) {
+        Serial.println("Detection State: NORMAL");
+      }
+      else if (State == CANDIDATE) {
+        Serial.println("Detection State: POSSIBLE SEIZURE");
+      }
+      else if (State == CONFIRMED) {
+        Serial.println("Detection State: SEIZURE-LIKE MOTION DETECTED");
+      }
+
+      Serial.println();
     }
 
-    Serial.println();
     ShiftWindow();
   }
 }
