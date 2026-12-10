@@ -56,7 +56,7 @@ bool sendAlert()
 {
     if (Bluefruit.connected() && bleuart.notifyEnabled())
     {
-        const char message[] = "MOTION ALERT";
+        const char message[] = "SEIZURE DETECTED";
 
         size_t sent = bleuart.print(message);
 
