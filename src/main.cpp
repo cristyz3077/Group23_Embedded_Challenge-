@@ -18,6 +18,7 @@ const float SAMPLING_FREQ = 100.0f;
 
 float MagBuffer[WINDOW_SIZE];
 float XBuffer[WINDOW_SIZE];
+float GyroBuffer[WINDOW_SIZE];
 int SampleIndex = 0;
 
 float vReal[WINDOW_SIZE];
@@ -31,6 +32,10 @@ float AccelMag(float ax, float ay, float az) {
   return sqrt(ax * ax + ay * ay + az * az);
 }
 
+float GyroMag(float gx, float gy, float gz) {
+  return sqrt(gx * gx + gy * gy + gz * gz);
+}
+
 float PeakToPeak() {
   float Max = MagBuffer[0];
   float Min = MagBuffer[0];
@@ -41,6 +46,22 @@ float PeakToPeak() {
     }
     if (MagBuffer[i] < Min) {
       Min = MagBuffer[i];
+    }
+  }
+
+  return Max - Min;
+}
+
+float GyroPeakToPeak() {
+  float Max = GyroBuffer[0];
+  float Min = GyroBuffer[0];
+
+  for (int i = 1; i < WINDOW_SIZE; i++) {
+    if (GyroBuffer[i] > Max) {
+      Max = GyroBuffer[i];
+    }
+    if (GyroBuffer[i] < Min) {
+      Min = GyroBuffer[i];
     }
   }
 
@@ -109,6 +130,7 @@ void ShiftWindow() {
   for (int i = 0; i < WINDOW_SIZE / 2; i++) {
     MagBuffer[i] = MagBuffer[i + WINDOW_SIZE / 2];
     XBuffer[i] = XBuffer[i + WINDOW_SIZE / 2];
+    GyroBuffer[i] = GyroBuffer[i + WINDOW_SIZE / 2];
   }
 
   SampleIndex = WINDOW_SIZE / 2;
@@ -165,7 +187,7 @@ void loop() {
 
   if (CurrentTick - LastTick > 1) {
     SampleIndex = 0;
-    updateDetection(0.0f, 0.0f, 0.0f, false);
+    updateDetection(0.0f, 0.0f, 0.0f, 0.0f, false);
   }
 
   LastTick = CurrentTick;
@@ -178,16 +200,17 @@ void loop() {
   float gy = imu.readFloatGyroY();
   float gz = imu.readFloatGyroZ();
 
-  float tempC = imu.readTempC();
-
   float Mag = AccelMag(ax, ay, az);
+  float GMag = GyroMag(gx, gy, gz);
 
   MagBuffer[SampleIndex] = Mag;
   XBuffer[SampleIndex] = ax;
+  GyroBuffer[SampleIndex] = GMag;
   SampleIndex++;
 
   if (SampleIndex == WINDOW_SIZE) {
     float Amplitude = PeakToPeak();
+    float GyroAmplitude = GyroPeakToPeak();
 
     float PeakFreq = 0.0f;
     float PeakMag = 0.0f;
@@ -197,17 +220,14 @@ void loop() {
     float Ratio = PowerRatio();
 
     DetectionState State = updateDetection(
-      PeakFreq, Amplitude, Ratio, true
+      PeakFreq, Amplitude, Ratio, GyroAmplitude, true
     );
 
     if (Serial) {
-      Serial.printf("Accel (g): %.2f, %.2f, %.2f | ", ax, ay, az);
-      Serial.printf("Gyro (dps): %.2f, %.2f, %.2f | ", gx, gy, gz);
-      Serial.printf("Temp (C): %.2f\n", tempC);
-      Serial.printf("Amplitude (g): %.2f\n", Amplitude);
+      Serial.printf("Acceleration Amplitude (g): %.2f\n", Amplitude);
+      Serial.printf("Gyroscope Amplitude (dps): %.2f\n", GyroAmplitude);
       Serial.printf("Dominant Frequency (Hz): %.2f\n", PeakFreq);
-      Serial.printf("FFT Magnitude: %.4f\n", PeakMag);
-      Serial.printf("Power Ratio: %.2f%%\n", Ratio * 100);
+      Serial.printf("Spectral Power Ratio: %.2f%%\n", Ratio * 100);
 
       if (State == NORMAL) {
         Serial.println("Detection State: NORMAL");

@@ -9,6 +9,7 @@ const float MIN_FREQ = 4.0;
 const float MAX_FREQ = 8.0;
 const float MIN_AMP = 1.88;
 const float MIN_POWER_RATIO = 0.50;
+const float MIN_GYRO = 50.0;
 
 // Timing in milliseconds
 const unsigned long REQUIRED_DURATION = 7000;
@@ -95,10 +96,12 @@ static void resetDetection()
     stopLED();
 }
 
-// Evaluate frequency, amplitude, power ratio and duration
+// Evaluate frequency, amplitude, power ratio,
+// gyroscope amplitude and duration
 DetectionState updateDetection(float frequencyHz,
                                float amplitudeG,
                                float powerRatio,
+                               float gyroAmplitude,
                                bool valid)
 {
     unsigned long now = millis();
@@ -123,6 +126,8 @@ DetectionState updateDetection(float frequencyHz,
         !std::isfinite(frequencyHz) ||
         !std::isfinite(amplitudeG) ||
         !std::isfinite(powerRatio) ||
+        !std::isfinite(gyroAmplitude) ||
+        gyroAmplitude < 0.0f ||
         powerRatio < 0.0f ||
         powerRatio > 1.0f)
     {
@@ -151,10 +156,15 @@ DetectionState updateDetection(float frequencyHz,
     bool powerRatioOK =
         powerRatio >= MIN_POWER_RATIO;
 
+    // Check gyroscope amplitude
+    bool gyroOK =
+        gyroAmplitude >= MIN_GYRO;
+
     bool motionOK =
         frequencyOK &&
         amplitudeOK &&
-        powerRatioOK;
+        powerRatioOK &&
+        gyroOK;
 
     // Handle confirmed movement
     if (confirmed)

@@ -13,6 +13,7 @@ void setupDetection();
 DetectionState updateDetection(float frequencyHz,
                                float amplitudeG,
                                float powerRatio,
+                               float gyroAmplitude,
                                bool valid = true);
 
 void updateLED();
