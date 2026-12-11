@@ -7,6 +7,7 @@
 // Detection thresholds
 const float MIN_FREQ = 4.0;
 const float MAX_FREQ = 8.0;
+const float MIN_AMP = 0.5;
 const float MAX_AMP = 1.88;
 const float MIN_POWER_RATIO = 0.50;
 const float MIN_GYRO = 50.0;
@@ -150,7 +151,7 @@ DetectionState updateDetection(float frequencyHz,
 
     // Check amplitude
     bool amplitudeOK =
-        amplitudeG <= MAX_AMP;
+        (amplitudeG <= MAX_AMP) && (amplitudeG >= MIN_AMP);
 
     // Check spectral power ratio
     bool powerRatioOK =
