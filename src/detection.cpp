@@ -148,7 +148,7 @@ DetectionState updateDetection(float frequencyHz,
         frequencyHz >= MIN_FREQ &&
         frequencyHz <= MAX_FREQ;
 
-    // Check amplitude
+    // Check minimum amplitude
     bool amplitudeOK =
         amplitudeG >= MIN_AMP;
 

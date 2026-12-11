@@ -17,7 +17,6 @@ uint32_t LastTick = 0;
 const float SAMPLING_FREQ = 100.0f;
 
 float MagBuffer[WINDOW_SIZE];
-float XBuffer[WINDOW_SIZE];
 float GyroBuffer[WINDOW_SIZE];
 int SampleIndex = 0;
 
@@ -69,18 +68,18 @@ float GyroPeakToPeak() {
 }
 
 void CalculateFFT(float &PeakFreq, float &PeakMag) {
-  float MeanX = 0.0f;
+  float MeanMag = 0.0f;
 
   for (int i = 0; i < WINDOW_SIZE; i++) {
-    vReal[i] = XBuffer[i];
+    vReal[i] = MagBuffer[i];
     vImag[i] = 0.0f;
-    MeanX += vReal[i];
+    MeanMag += vReal[i];
   }
 
-  MeanX /= WINDOW_SIZE;
+  MeanMag /= WINDOW_SIZE;
 
   for (int i = 0; i < WINDOW_SIZE; i++) {
-    vReal[i] -= MeanX;
+    vReal[i] -= MeanMag;
   }
 
   FFT.windowing(FFTWindow::Hamming, FFTDirection::Forward);
@@ -102,6 +101,14 @@ void CalculateFFT(float &PeakFreq, float &PeakMag) {
   }
 
   FFT.majorPeakParabola(&PeakFreq, &PeakMag);
+
+  // Reject invalid frequency estimates
+  if (!isfinite(PeakFreq) ||
+      PeakFreq < 0.0f ||
+      PeakFreq > SAMPLING_FREQ / 2.0f) {
+    PeakFreq = 0.0f;
+    PeakMag = 0.0f;
+  }
 }
 
 float PowerRatio() {
@@ -129,7 +136,6 @@ float PowerRatio() {
 void ShiftWindow() {
   for (int i = 0; i < WINDOW_SIZE / 2; i++) {
     MagBuffer[i] = MagBuffer[i + WINDOW_SIZE / 2];
-    XBuffer[i] = XBuffer[i + WINDOW_SIZE / 2];
     GyroBuffer[i] = GyroBuffer[i + WINDOW_SIZE / 2];
   }
 
@@ -204,7 +210,6 @@ void loop() {
   float GMag = GyroMag(gx, gy, gz);
 
   MagBuffer[SampleIndex] = Mag;
-  XBuffer[SampleIndex] = ax;
   GyroBuffer[SampleIndex] = GMag;
   SampleIndex++;
 
